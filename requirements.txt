@@ -1,0 +1,11 @@
+# Exact pins, as run on 2026-11-17 (Python 3.14.6, Windows 11, CPU only).
+# CPU wheel of torch; the run hides any GPU (CUDA_VISIBLE_DEVICES="").
+--extra-index-url https://download.pytorch.org/whl/cpu
+numpy==2.5.1
+pandas==2.3.3
+scipy==1.18.0
+scikit-learn==1.9.1
+matplotlib==3.11.1
+PyYAML==6.0.3
+pytest==9.1.1
+torch==2.14.0

@@ -1,0 +1,19 @@
+tuning, protocol A (full stream, validation)
+  2/2 runs done
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File ".\src\forgetgrid\cli.py", line 104, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File ".\src\forgetgrid\cli.py", line 81, in main
+    run_all(cfg, out)
+    ~~~~~~~^^^^^^^^^^
+  File ".\src\forgetgrid\grid.py", line 113, in run_all
+    hpA = tune(cfg, root, "A")
+  File ".\src\forgetgrid\grid.py", line 77, in tune
+    lr = max(cfg["lr_grid"], key=lambda v: (lr_scores[v], -cfg["lr_grid"].index(v)))
+  File ".\src\forgetgrid\grid.py", line 77, in <lambda>
+    lr = max(cfg["lr_grid"], key=lambda v: (lr_scores[v], -cfg["lr_grid"].index(v)))
+                                            ~~~~~~~~~^^^
+KeyError: 0.0001

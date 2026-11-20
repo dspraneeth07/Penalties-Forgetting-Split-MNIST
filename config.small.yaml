@@ -1,0 +1,26 @@
+experiment: ADV-001
+mode: smoke
+device: cpu
+threads: 2
+workers: 2
+seeds: [0, 1]
+robustness_seeds: []
+tuning_seed: 1000
+bootstrap: 1000
+epochs: 1
+batch: 256
+hidden: 64
+fisher_samples: 100
+si_xi: 0.1
+order: [0, 1, 2, 3, 4]
+shuffled_order: [3, 0, 4, 1, 2]
+tuning_B_tasks: 2
+lr_grid: [0.001]
+ewc_lambda_grid: [100.0, 10000.0]
+si_c_grid: [1.0]
+buffer_sizes: [10, 50]
+ablation_methods: [naive, ewc, si, replay10]
+ablation_epochs: 1
+primary_metric: final average test accuracy over all five tasks after training on task 5
+criteria:
+  practical_threshold_pp: 5

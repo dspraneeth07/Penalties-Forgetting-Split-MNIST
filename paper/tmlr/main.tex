@@ -1,0 +1,463 @@
+% TMLR version of the ADV-001 paper. Every number comes from ../values.tex, ../values_ext.tex and ../tables/
+% (written by ../generate.py and ../extended.py from results/cpu-session-1).
+% Anonymous submission:  pdflatex main            (default)
+% Preprint (named):      pdflatex "\def\PREPRINT{1}\input{main}"
+\documentclass[10pt]{article}
+\ifdefined\PREPRINT
+  \usepackage[preprint]{tmlr}
+\else
+  \usepackage{tmlr}
+\fi
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{placeins}
+\usepackage{url}
+\usepackage{seqsplit}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{etoolbox}
+\AtBeginEnvironment{algorithmic}{\let\AND\relax}  % algorithmic redefines \AND, which tmlr.sty uses for authors
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor={blue!60!black},citecolor={blue!60!black},urlcolor={blue!60!black},pdfauthor={},pdftitle={Parameter Penalties Do Not Protect Old Classes}}
+\renewcommand{\algorithmicrequire}{\textbf{Input:}}
+\renewcommand{\algorithmicensure}{\textbf{Output:}}
+\let\cite\citep   % generated tables use \cite in parenthetical positions
+\input{../values.tex}
+\input{../values_ext.tex}
+\newcommand{\hash}[1]{{\ttfamily\footnotesize\expandafter\seqsplit\expandafter{#1}}}
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}{Definition}
+
+\title{Parameter Penalties Do Not Protect Old Classes: A Preregistered, Seed-Paired Replication of Catastrophic Forgetting on Split-MNIST}
+
+\author{\name Dhadi Sai Praneeth Reddy \email dspraneeth07@gmail.com \\
+      \addr Department of Computer Science and Engineering, Vasavi College of Engineering, Hyderabad, India}
+
+\def\month{MM}
+\def\year{YYYY}
+\def\openreview{\url{https://openreview.net/forum?id=XXXX}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Whether a continual-learning method works is known to depend on whether the model is told the task at test time. We replicate this finding on Split-MNIST under a preregistered protocol in which only the method, the scenario and the replay buffer size vary. The network, optimiser, data splits, initial weights and minibatch order are shared, so every comparison is paired by seed. We ran naive fine-tuning, elastic weight consolidation (EWC), synaptic intelligence (SI), class-balanced replay with 1 to 50 stored examples per class, and joint training, with five seeds in the task-, domain- and class-incremental scenarios and hyperparameters chosen on held-out validation data. In class-incremental learning EWC and SI reached \VClsEwcAcc\% and \VClsSiAcc\% final accuracy, the same as naive fine-tuning, while replay reached \VClsRepTenAcc\% with ten examples per class. Replay's advantage over the best regulariser was \VHOneTenDiff{} points (95\% $t$ interval \VHOneTenTLo{} to \VHOneTenTHi) in class-incremental learning and \VHTwoGapTask{} points in task-incremental learning. One stored example per class already beat the regularisers, choosing hyperparameters without access to future tasks changed EWC and SI by about a point, and all verdicts held over 20 seeds. Two short propositions from the softmax gradient explain the collapse, and exploratory analyses add three observations that the original reports did not make: the regularised models lose earlier tasks within the first \VDynStepsEwc{} updates of each new task; EWC's penalty restores the old classes' output biases without restoring their accuracy; and five-seed bootstrap intervals covered the twenty-seed mean only \VCovBoot\% of the time.
+\end{abstract}
+
+% ======================================================================
+\section{Introduction}
+\label{sec:intro}
+
+A network trained on one task and then on another tends to lose what it learned first \citep{mccloskey1989catastrophic,ratcliff1990connectionist,french1999catastrophic}. Continual-learning methods try to prevent this \citep{parisi2019continual,delange2021survey}. One family adds a penalty that keeps parameters important for earlier tasks near their old values, as in elastic weight consolidation (EWC; \citealp{kirkpatrick2017overcoming}) and synaptic intelligence (SI; \citealp{zenke2017continual}). Another stores a few earlier examples and keeps training on them \citep{rebuffi2017icarl,rolnick2019experience,chaudhry2019tiny}.
+
+\citet{vandeven2019three} and \citet{hsu2018reevaluating} showed that the answer to ``which family works better'' depends on what the model is asked at test time. In \emph{task-incremental} learning (task-IL) the model is told which task an input belongs to. In \emph{domain-incremental} learning (domain-IL) it is not, but every task uses the same outputs. In \emph{class-incremental} learning (class-IL) it must choose among all classes seen so far. On Split-MNIST, both groups found that EWC and SI do well in task-IL and fall to the level of naive fine-tuning in class-IL, while replay holds up. The finding has been extended since \citep{vandeven2022three,farquhar2018towards} and is now a standard caution against comparing methods across scenarios.
+
+So why measure it again? Machine-learning results vary more between runs than single-run tables suggest \citep{henderson2018deep,bouthillier2021accounting}, comparisons depend on tuning effort \citep{dodge2019show}, and continual learning has a specific leak: hyperparameters are usually chosen with validation data from every task, information a learner in the field would not have \citep{delange2021survey}. Methods are also often compared under different training regimes, which by itself changes forgetting \citep{mirzadeh2020understanding}. The established finding is not in doubt, but three things about it were: how large the scenario effect is when measured with paired seeds, how much of the regularisers' standing comes from tuning on tasks not yet seen, and why exactly the penalties fail.
+
+We fixed the hypotheses, analysis and decision rules in advance \citep{nosek2018preregistration}, hashed them, and ran the study once. We ask:
+\begin{itemize}
+\item \textbf{RQ1.} Does the ranking of naive fine-tuning, EWC, SI and replay change across task-, domain- and class-incremental Split-MNIST?
+\item \textbf{RQ2.} How small can a replay buffer be before replay loses its advantage over the best regulariser in class-IL?
+\item \textbf{RQ3.} How much of the regularisers' accuracy depends on choosing hyperparameters with access to all five tasks?
+\end{itemize}
+
+What we found:
+\begin{enumerate}
+\item The scenario effect reproduces and is large. Replay with ten examples per class leads the best regulariser by \VHOneTenDiff{} points in class-IL and is level with it in task-IL; the difference between the two scenarios is \VHTwoD{} points with a narrow interval. Every verdict held when we added fifteen more seeds (Section~\ref{sec:results}).
+\item One stored example per class is enough to beat the regularisers in class-IL, and tuning without future tasks changes their accuracy by about a point (Section~\ref{sec:results}).
+\item The failure is structural. In class-IL the loss on new data never rewards an old class, and a quadratic penalty can only slow the fall of its logits (Section~\ref{sec:theory}). Exploratory measurements confirm that every test image ends up in the last task's two classes, that this happens within the first few dozen updates of each task, and that EWC's penalty pulls the old classes' biases back without bringing their accuracy back. Bias correction alone would therefore not fix it (Section~\ref{sec:posthoc}).
+\item Two measurement lessons transfer beyond this benchmark. Domain-IL EWC has the lowest forgetting because it barely learns new tasks, so forgetting should be reported with plasticity. And five-seed percentile-bootstrap intervals are too narrow: they covered the twenty-seed mean in \VCovBoot\% of cases against \VCovT\% for $t$ intervals (Section~\ref{sec:posthoc}).
+\end{enumerate}
+This is a reproducibility study and proposes no method. Figure~\ref{fig:overview} summarises the design.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{../figures/study-overview.pdf}
+\caption{Study design. (1) MNIST is split into five two-class tasks in a fixed order. (2) One network is trained with five methods in three scenarios that differ only in the output head. (3) Hyperparameters are tuned on validation data; the protocol is hashed before the main grid; robustness seeds and exploratory analyses follow. (4) Every comparison is paired by seed, and a verdict needs a bootstrap and a $t$ interval to agree.}
+\label{fig:overview}
+\end{figure}
+
+% ======================================================================
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Scenarios.} The three-scenario taxonomy is due to \citet{vandeven2019three}; \citet{hsu2018reevaluating} proposed a closely related one and showed that tuned naive baselines are stronger than often assumed. \citet{vandeven2022three} extended the analysis to more methods and datasets, and \citet{farquhar2018towards} argued that multi-head (task-IL) evaluation flatters methods. Our work repeats the Split-MNIST comparison of these papers under a fixed protocol and adds measurements they did not report.
+
+\paragraph{Regularisation and replay.} EWC \citep{kirkpatrick2017overcoming} penalises movement of each parameter in proportion to its diagonal Fisher information; \citet{huszar2018note} showed that one penalty per task is not the Bayesian recursion that motivates it. SI \citep{zenke2017continual} estimates importance from the path integral of the gradient, memory-aware synapses \citep{aljundi2018memory} from the sensitivity of the output, and learning without forgetting \citep{li2017learning} regularises outputs instead of parameters. On the replay side, iCaRL \citep{rebuffi2017icarl} combined exemplars with a nearest-mean classifier, experience replay is a strong simple baseline \citep{rolnick2019experience}, tiny memories help \citep{chaudhry2019tiny}, dark experience replay stores logits \citep{buzzega2020dark}, and generative replay replaces stored data with samples \citep{shin2017continual}. Table~\ref{tab:families} in Appendix~\ref{app:methods} summarises the variants we implement.
+
+\paragraph{Bias toward new classes.} Class-incremental classifiers favour recent classes. \citet{wu2019large} corrected the output layer with a bias-correction module, and \citet{hou2019learning} rebalanced it with cosine normalisation. Our dynamics analysis bears directly on this line of work: on Split-MNIST, restoring the old-class biases does not restore old-class accuracy.
+
+\paragraph{Measurement.} We use average accuracy and backward transfer \citep{lopezpaz2017gradient}, average forgetting and intransigence \citep{chaudhry2018riemannian}; \citet{kemker2018measuring} proposed related metrics. For statistics we use the bootstrap \citep{efron1979bootstrap}, Student's $t$ interval, Holm's correction \citep{holm1979simple} and Kendall's $\tau$ \citep{kendall1938new}, and we follow the reproducibility checklist of \citet{pineau2021improving}.
+
+% ======================================================================
+\section{Setup}
+\label{sec:setup}
+
+The ten MNIST digits \citep{lecun1998gradient} form five tasks presented in a fixed order: $(0,1)$, $(2,3)$, $(4,5)$, $(6,7)$, $(8,9)$. For an image $x$ with digit $y$, the task is $\tau(y)=\lfloor y/2\rfloor$ and the network outputs $f_\theta(x)\in\mathbb{R}^K$.
+
+\begin{definition}[Scenario heads]
+\emph{Task-IL:} $K=10$; the two outputs $\{2\tau(y),2\tau(y)+1\}$ are read and the target is $y-2\tau(y)$. \emph{Domain-IL:} $K=2$; the target is $y \bmod 2$. \emph{Class-IL:} $K=10$; outputs of classes not yet seen are masked out of the softmax in training and evaluation, and the target is $y$.
+\end{definition}
+Masking unseen classes follows \citet{vandeven2019three}; after the fifth task all ten outputs are active, so final class-IL accuracy is ordinary ten-way accuracy.
+
+Let $R_{i,j}$ be test accuracy on task $j$ after training on task $i$, with $T=5$. The primary outcome is the final average accuracy $A=\frac{1}{T}\sum_j R_{T,j}$. Secondary outcomes are average forgetting $F=\frac{1}{T-1}\sum_{j<T}(\max_{j\le i<T}R_{i,j}-R_{T,j})$ \citep{chaudhry2018riemannian}, backward transfer \citep{lopezpaz2017gradient}, time and buffer memory. For interpretation we add plasticity, $P=\frac{1}{T}\sum_j R_{j,j}$, the accuracy on each task right after learning it; this was not preregistered. Appendix~\ref{app:methods} collects the notation.
+
+% ======================================================================
+\section{Why parameter penalties do not protect old classes}
+\label{sec:theory}
+
+The original reports explain the class-IL collapse informally: old classes are never seen again, so nothing in the training signal defends them \citep{vandeven2019three}. Two elementary propositions make this precise and turn it into predictions we can test.
+
+Write the network as features $h(x)\in\mathbb{R}^d$ followed by a linear layer, so that class $c$ has logit $z_c(x)=w_c^\top h(x)+b_c$. During task $t$ the active classes are $\mathcal{A}_t$, the new task contributes $\mathcal{C}_t\subset\mathcal{A}_t$, and the old classes are $\mathcal{O}_t=\mathcal{A}_t\setminus\mathcal{C}_t$. With softmax probabilities $p_c(x)$ over $\mathcal{A}_t$, the task loss is $\mathcal{L}_t=\mathbb{E}_{(x,y)\sim\mathcal{D}_t}[-\log p_y(x)]$, and every label in $\mathcal{D}_t$ is in $\mathcal{C}_t$.
+
+\begin{proposition}[No data signal for old classes]
+\label{prop:starve}
+For every old class $c\in\mathcal{O}_t$, $\partial\mathcal{L}_t/\partial b_c=\mathbb{E}_{\mathcal{D}_t}[p_c(x)]>0$ and $\partial\mathcal{L}_t/\partial w_c=\mathbb{E}_{\mathcal{D}_t}[p_c(x)\,h(x)]$. Every descent step on $\mathcal{L}_t$ lowers every old-class bias, and no term of $\mathcal{L}_t$ raises an old-class logit.
+\end{proposition}
+
+\begin{proposition}[Penalties only slow the descent; replay can reverse it]
+\label{prop:penalty}
+With a quadratic penalty $\frac{\kappa_c}{2}(b_c-b_c^*)^2$, $\kappa_c\ge0$, on an old-class bias (as in EWC and SI), every stationary point satisfies $b_c-b_c^*=-\mathbb{E}_{\mathcal{D}_t}[p_c]/\kappa_c<0$, and none exists if $\kappa_c=0$. With replay at weight $1-\frac{1}{t}$ on a buffer in which class $c$ has share $\pi_c>0$, the bias gradient is $\frac{1}{t}\mathbb{E}_{\mathcal{D}_t}[p_c]+(1-\frac{1}{t})(\mathbb{E}_{\mathcal{B}}[p_c]-\pi_c)$, which is negative when the model under-predicts class $c$ on the buffer by more than $\mathbb{E}_{\mathcal{D}_t}[p_c]/(t-1)$.
+\end{proposition}
+
+Proofs are in Appendix~\ref{app:proofs}. The propositions concern the direction of the training signal in the output layer; they do not predict accuracy. A penalty could in principle hold the parameters close enough to their anchors for old inputs to stay correct. What it cannot do is make the loss reward old classes, and nothing stops the new classes' logits from also growing on old inputs. In domain-IL every output receives positive targets from new data, and in task-IL old and new classes never compete in one softmax, so neither scenario has this problem. The scenario dependence follows from the loss.
+
+The propositions predict that after task 5, under naive training, EWC and SI, (i) nearly all test predictions fall on digits 8 and 9, and (ii) the output biases of digits 0 to 7 lie below those of 8 and 9, while under replay neither should hold to the same degree. We test both in Section~\ref{sec:posthoc}; because the test was added after the confirmatory analysis, it is exploratory.
+
+% ======================================================================
+\section{Methods and protocol}
+\label{sec:methods}
+\label{sec:protocol}
+
+\paragraph{Methods.} All methods share one multilayer perceptron, $784\!-\!400\!-\!400\!-\!K$ with ReLU units, trained with Adam (batch 128, five epochs per task, state reset at each task). \emph{Naive fine-tuning} minimises the current task's cross-entropy. \emph{Joint training} trains on all tasks at once and serves as the ceiling. \emph{EWC} adds $\sum_{k<t}\frac{\lambda}{2}\sum_i F_{k,i}(\theta_i-\theta^*_{k,i})^2$, with $F_k$ the diagonal Fisher information estimated on 1{,}000 examples of task $k$ with labels sampled from the model (the true Fisher, not the empirical one). \emph{SI} adds $c\sum_i\Omega_i(\theta_i-\theta^*_i)^2$ with the path-integral importance of \citet{zenke2017continual} and $\xi=0.1$. \emph{Replay} keeps $m\in\{1,5,10,50\}$ random training examples of each class of each finished task and minimises $\frac{1}{t}\mathcal{L}_t+(1-\frac{1}{t})\mathcal{L}_{\text{replay}}$, weighting every task seen so far equally. Penalty gradients are added analytically after the backward pass, so that SI's path integral uses the unregularised task-loss gradient, as in the original method. Appendix~\ref{app:methods} gives the algorithms and the architecture (Figure~\ref{fig:arch}).
+
+\paragraph{Data.} The four MNIST files matched their published MD5 digests. No training image occurs twice and no test image equals a training image. From each task's training rows, 10\% stratified by digit is held out for validation with a fixed seed. Pixels are scaled to $[0,1]$ without augmentation.
+
+\paragraph{Hyperparameters.} With a dedicated tuning seed that is never evaluated, the learning rate is chosen per scenario from $\{10^{-3},10^{-4}\}$ on naive fine-tuning and used for every method in that scenario. EWC's $\lambda$ is chosen from $\{10^0,\dots,10^9\}$ and SI's $c$ from $\{10^{-2},\dots,10^4\}$; ties go to the smaller value, and choices at a grid edge are reported. We compare two tuning protocols. Protocol A, the common practice and our main one, scores each value by mean validation accuracy over all five tasks after task 5, and so uses information about future tasks. Protocol B trains on the first two tasks only and scores after the second.
+
+\paragraph{Seeds and pairing.} Five evaluation seeds (0--4) are run for each of eight configurations (naive, joint, EWC, SI, replay with four buffer sizes) in each scenario. A seed fixes the initial weights and the order of new-data minibatches; replay and Fisher sampling use separate generators, so one method's extra randomness never changes another's batch order. Methods with the same seed start from identical weights and see identical batches. The test set is read only by evaluation runs, and a unit test checks that corrupting the test labels leaves tuning unchanged. Fifteen more seeds (5--19) were run afterwards as a preregistered robustness check.
+
+\paragraph{Decision rules.} For a paired difference over seeds we compute a 95\% percentile bootstrap interval (10{,}000 resamples, as preregistered) and a Student $t$ interval. With five seeds the bootstrap is expected to be too narrow, because no resample mean can leave the range of the five values. A hypothesis is \emph{supported} if both intervals lie above zero, \emph{refuted} if both lie below, and \emph{inconclusive} otherwise.
+\begin{itemize}
+\item \textbf{H1.} In class-IL, replay with $m=10$ and with $m=50$ each beats the best regulariser, defined as whichever of EWC and SI has the higher validation score.
+\item \textbf{H2.} Replay's ($m=10$) advantage over EWC is larger in class-IL than in task-IL. Statistic per seed: $D=(\text{replay}-\text{EWC})_{\text{class}}-(\text{replay}-\text{EWC})_{\text{task}}$.
+\item \textbf{H3.} The ranking of naive, EWC, SI and replay ($m=10$) differs between task-IL and class-IL: supported if per-seed rankings differ (Kendall $\tau<1$) in at least 80\% of seeds, refuted if in at most 20\%.
+\end{itemize}
+Replay against EWC is Holm-adjusted across the three scenarios. The preregistered practical threshold is a class-IL difference of at least 5 points. The study has no verdict if joint training reaches less than 95\% class-IL accuracy or naive fine-tuning forgets less than 20\%. The protocol was hashed (SHA-256) before the main session and the run refuses to start if the hash does not match; the hash and the frozen document are in the supplementary material. Table~\ref{tab:design} in Appendix~\ref{app:methods} summarises the design and Appendix~\ref{app:dev} lists the deviations from the original plan, all decided before freezing except a file-naming bug that crashed the first attempt before it produced results.
+
+% ======================================================================
+\section{Results}
+\label{sec:results}
+
+The session ran \VNRuns{} training runs in \VElapsedMin{} minutes on a laptop CPU. Both validity checks passed: joint training reached \VSanityJoint\% class-IL accuracy and naive fine-tuning forgot \VSanityNaiveForget\% on average. Table~\ref{tab:main} gives the main grid and Figure~\ref{fig:final} every seed.
+
+\input{../tables/main.tex}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{../figures/final-accuracy.png}
+\caption{Final average test accuracy after the fifth task for every method and scenario: mean (large marker), 95\% $t$ interval, and each of the five seeds (small markers).}
+\label{fig:final}
+\end{figure}
+
+\subsection{The scenario decides the comparison (RQ1, H2, H3)}
+
+In task-IL every method lies between \VTaskNaiveAcc\% (naive) and \VTaskRepFiftyAcc\% (replay, $m=50$), and EWC (\VTaskEwcAcc\%) is level with replay at $m=10$ (\VTaskRepTenAcc\%). In domain-IL the methods spread out: naive \VDomNaiveAcc\%, EWC \VDomEwcAcc\%, SI \VDomSiAcc\%, replay \VDomRepTenAcc\% to \VDomRepFiftyAcc\%. In class-IL the regularisers fall to naive accuracy (\VClsEwcAcc\% and \VClsSiAcc\% against \VClsNaiveAcc\%) and forget \VClsEwcForget\% of what they learned, while replay keeps \VClsRepOneAcc\% to \VClsRepFiftyAcc\% depending on the buffer.
+
+Replay's ($m=10$) advantage over EWC is \VHTwoGapClass{} points in class-IL and \VHTwoGapTask{} points in task-IL. The difference, $D=\VHTwoD$ points (95\% $t$ interval \VHTwoDTLo{} to \VHTwoDTHi), lies above zero under both intervals, so \textbf{H2 is \VHTwoVerdict} (Table~\ref{tab:hyp}). In task-IL alone replay and EWC cannot be told apart with five seeds; that is not evidence of equivalence, and Section~\ref{sec:posthoc} returns to it with twenty.
+
+The per-seed rankings of task-IL and class-IL differ in \VHThreeDiffer{} of \VHThreeSeeds{} seeds, so \textbf{H3 is \VHThreeVerdict} by its rule. The rule overstates what it measures. In class-IL naive, EWC and SI are tied within a tenth of a point, and in task-IL EWC and replay are tied, so part of what Kendall's $\tau$ counts as a ranking change is the order of tied methods. The robust statement is H2's: replay moves from level with EWC to more than forty points ahead.
+
+\input{../tables/hypotheses.tex}
+
+\subsection{Replay against the best regulariser (H1, RQ2)}
+
+EWC scored marginally higher than SI on class-IL validation data, so it is the preregistered comparison for H1; on test data the two are indistinguishable. Replay beat it by \VHOneTenDiff{} points at $m=10$ (bootstrap \VHOneTenBootLo{} to \VHOneTenBootHi; $t$ \VHOneTenTLo{} to \VHOneTenTHi) and by \VHOneFiftyDiff{} points at $m=50$ ($t$ \VHOneFiftyTLo{} to \VHOneFiftyTHi). \textbf{H1 is \VHOneVerdict}, and the 5-point practical threshold was \VPracticalMet.
+
+No buffer size in the sweep loses the advantage (Table~\ref{tab:buffer}, Figure~\ref{fig:buffer}). One stored example per class (\VBytesRepOne{} KiB) beats EWC by \VBufVsRegRepOne{} points (interval \VBufVsRegRepOneLo{} to \VBufVsRegRepOneHi), and accuracy rises steeply with $m$, to \VClsRepFiveAcc\% at $m=5$, \VClsRepTenAcc\% at $m=10$ and \VClsRepFiftyAcc\% at $m=50$ (\VBytesRepFifty{} KiB). The threshold asked for in RQ2 lies below one example per class here.
+
+\input{../tables/buffer.tex}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{../figures/buffer-sweep.png}
+\caption{Class-IL final average accuracy against replay buffer size with 95\% $t$ bands; horizontal lines and bands are EWC, SI and naive fine-tuning.}
+\label{fig:buffer}
+\end{figure}
+
+\subsection{Tuning with future tasks (RQ3) and plasticity}
+
+Choosing hyperparameters on the first two tasks only (protocol B) changed final accuracy little: \VAbBTaskEwc{} and \VAbBTaskSi{} points for EWC and SI in task-IL, \VAbBDomEwc{} and \VAbBDomSi{} in domain-IL, and \VAbBClsEwc{} and \VAbBClsSi{} in class-IL (Table~\ref{tab:abl}). In class-IL the validation curves are flat across nine orders of magnitude of $\lambda$ and six of $c$ (Figure~\ref{fig:tuning}), so there is nothing for tuning to find, and the collapse is not a tuning failure. Of the twelve penalty choices, \VNEdges{} lie on a grid edge (\VEdgeList; Table~\ref{tab:tuning}).
+
+Domain-IL EWC, tuned to its largest penalty, has the lowest forgetting of any continual method (\VDomEwcForget\%) but ranks third on final accuracy. Its plasticity explains this: accuracy on each task right after learning it was \VDomEwcPlast\% for EWC against \VDomNaivePlast\% for naive fine-tuning, \VDomSiPlast\% for SI and \VDomRepTenPlast\% for replay. The penalty protects old tasks by preventing new ones from being learned, which is the intransigence of \citet{chaudhry2018riemannian}. Ranked by forgetting alone, EWC would look best in this scenario.
+
+\subsection{Other ablations and robustness}
+
+With one epoch per task, class-IL results did not change in substance, while domain-IL EWC moved by \VAbEpDomEwc{} points, to \VAbEpDomEwcAcc\%, consistent with the plasticity explanation. With the shuffled task order (3, 0, 4, 1, 2) the class-IL picture was unchanged, with naive, EWC and SI at \VAbOrdClsNaiveAcc\%, \VAbOrdClsEwcAcc\% and \VAbOrdClsSiAcc\% and replay first; task-IL and domain-IL accuracies moved by a few points. With seeds 5 to 19 added, replay ($m=10$) beat the best regulariser by \VRobHOneTenDiff{} points ($t$ \VRobHOneTenTLo{} to \VRobHOneTenTHi), $D$ was \VRobHTwoD{} points (\VRobHTwoTLo{} to \VRobHTwoTHi), and the rankings differed in \VRobHThreeDiffer{} of \VRobNSeeds{} seeds: H1 \VRobHOneVerdict, H2 \VRobHTwoVerdict, H3 \VRobHThreeVerdict{} (Table~\ref{tab:robust}). A five-task class-IL stream took on average \VRunTimeNaive{} s for naive fine-tuning, \VRunTimeRepTen{} s for replay ($m=10$) and \VRunTimeEwc{} s for EWC.
+
+% ======================================================================
+\section{Exploratory analyses}
+\label{sec:posthoc}
+
+These analyses were designed after the confirmatory results were known. They test the predictions of Section~\ref{sec:theory} and check the statistics; none changes a verdict.
+
+\paragraph{Exact reproduction.} Retraining class-IL naive, EWC, SI and replay ($m=10$) with seeds 0--4 in a fresh process gave accuracy matrices identical to the session's in \VPhReruns{} reruns, entry by entry. On the same machine and library versions the results reproduce exactly.
+
+\paragraph{Where class-IL predictions go.} The first prediction holds without exception (Table~\ref{tab:mechanism}, Figure~\ref{fig:confusion}). Under naive fine-tuning, EWC and SI, \VPhLastNaive\%, \VPhLastEwc\% and \VPhLastSi\% of all test images, of every digit, were classified as 8 or 9. Under replay the share fell to \VPhLastRepTen\%, still well above the \VTestShareLast\% of test images that are 8s and 9s. The regularised models do not slowly degrade old representations; they stop predicting old classes. The second prediction holds in direction but is weak. The bias gap between new and old classes was \VPhBiasGapNaive{} for naive fine-tuning, \VPhBiasGapEwc{} for EWC and \VPhBiasGapSi{} for SI, but also \VPhBiasGapRepTen{} for replay, which does not collapse, and the new classes' weight norms are smaller, not larger (ratios \VPhNormRatioNaive{} to \VPhNormRatioSi). The collapse does not run through the bias or the weight norm, the two quantities that rebalancing methods correct \citep{wu2019large,hou2019learning}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{../figures/posthoc-confusion.png}
+\caption{Exploratory. Class-IL test confusion matrices after task 5 (rows: true digit; columns: predicted digit; mean over seeds 0--4). Naive fine-tuning, EWC and SI assign every test image to digit 8 or 9; replay predicts every class but still favours 8 and 9.}
+\label{fig:confusion}
+\end{figure}
+
+\paragraph{How fast the collapse happens.} We retrained the same four class-IL models and recorded, every \VDynEvery{} steps of tasks 2 to 5, the probability mass on old classes for images of the current task, the old classes' bias change, and accuracy on all earlier tasks (the recording draws no random numbers, and in \VDynReruns{} reruns the accuracy matrices again matched the session exactly). Under naive fine-tuning, EWC and SI, accuracy on the first task fell from \VDynStartAccNaive\% to \VDynFirstAccNaive\% within the first \VDynStepsNaive{} steps of task 2, out of about 425, and stayed there (Figure~\ref{fig:dynamics}). Under replay it was \VDynFirstAccRepTen\% at the same point and \VDynEndAccFiveRepTen\% on all earlier tasks at the end. The collapse completes within a few dozen updates, as Proposition~\ref{prop:starve} implies. The bias trace adds a sharper observation: under EWC the old-class biases first fell (to \VDynMinDriftFiveEwc{} in task 5) and were then pulled back by the penalty to \VDynEndDriftFiveEwc{}, the same drift as replay (\VDynEndDriftFiveRepTen), yet EWC's accuracy on old tasks stayed at \VDynEndAccFiveEwc\%. Restoring the bias did not restore the classes. The damage lies in the direction of the old classes' weight vectors relative to the features, as the weight term of Proposition~\ref{prop:starve} suggests; measuring that angle directly is left for future work.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{../figures/posthoc-dynamics.png}
+\caption{Exploratory. Class-IL training dynamics during tasks 2--5 (validation data, every \VDynEvery{} steps, mean over seeds 0--4). Top: probability mass on old classes for images of the current task. Middle: accuracy on all earlier tasks. Bottom: mean change of old-class output biases since the start of the task. EWC's penalty pulls the biases back without restoring accuracy.}
+\label{fig:dynamics}
+\end{figure}
+
+\paragraph{How reliable are five-seed intervals?} The twenty seeds let us check the decision rule. For each of the \VCovN{} configurations with non-zero variance we drew \VCovDraws{} random subsets of five seeds and asked how often each 95\% interval contained the twenty-seed mean. The percentile bootstrap did so in \VCovBoot\% of subsets (worst configuration \VCovMinBoot\%), the $t$ interval in \VCovT\% (worst \VCovMinT\%), and the bootstrap interval was on average \VCovWidth{} times as wide as the $t$ interval (Table~\ref{tab:coverage}, Figure~\ref{fig:coverage}). A verdict based on the five-seed bootstrap alone would be overconfident. Requiring both intervals to agree cost nothing here, and would have mattered for smaller effects.
+
+\paragraph{What five seeds can detect.} The smallest paired difference a $t$ test detects with 80\% power is \VMdeTaskFive{} points in task-IL, \VMdeDomFive{} in domain-IL and \VMdeClsFive{} in class-IL with five seeds (Table~\ref{tab:precision}). The class-IL effect is more than ten times its threshold. The task-IL comparison, inconclusive with five seeds, resolves with twenty into a real but tiny difference: replay \VTaskTwentyDiff{} points behind EWC (95\% $t$ interval \VTaskTwentyLo{} to \VTaskTwentyHi), a sixteenth of the practical threshold.
+
+% ======================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{The replication succeeded, and the effect is not borderline.} Under a fixed protocol, with paired seeds and two interval methods that had to agree, the central finding of \citet{vandeven2019three} and \citet{hsu2018reevaluating} reproduced. Our implementation, grids and statistics were written independently of the original code, so the agreement is evidence that the finding belongs to the problem, not to one codebase.
+
+\paragraph{What the regularisers lack.} Four observations point the same way: flat validation curves over nine orders of magnitude, accuracy matrices that keep only the last task, confusion matrices in which every digit is called 8 or 9, and a collapse that completes within the first few dozen updates of each task. In class-IL the loss on new data never rewards an old class; a penalty can only slow the fall toward a fixed anchor, and it acts too late to matter. Replay is the only one of the three mechanisms that puts positive targets for old classes back into the loss. The exploratory results also correct a simpler version of this story: the asymmetry in output biases is real but is not what breaks the regularised models, because restoring it leaves accuracy at zero. Methods that rebalance biases or norms \citep{wu2019large,hou2019learning} correct a real effect, but on this benchmark not the one that matters.
+
+\paragraph{Forgetting is not enough as a single number.} Domain-IL EWC forgot least because it learned least. Comparisons should report final accuracy, forgetting and plasticity together, or the full accuracy matrix.
+
+\paragraph{Tuning leakage was small here.} Choosing hyperparameters with all five tasks changed EWC and SI by about a point, and in task-IL the leakage-free protocol was slightly better. We read this as a property of an easy benchmark with flat or monotone tuning curves, not as a general licence; where the best penalty depends on how many tasks are still to come, the two protocols may disagree much more. Protocol B costs little and is a cheap check to report.
+
+\paragraph{Statistical practice.} Five-seed percentile-bootstrap intervals are common in machine-learning papers. At this sample size they are too narrow, and a decision rule should not rest on them alone.
+
+\paragraph{Practical reading.} For a system that must add classes without being told which batch an input came from, these results favour a small class-balanced memory wherever data-retention rules allow it; ten examples per class of MNIST take \VBytesRepTen{} KiB. Where retention is forbidden, parameter regularisation alone should not be expected to protect earlier classes, for the structural reason in Section~\ref{sec:theory}. These implications are measured on MNIST with an MLP; for harder settings they are hypotheses.
+
+\paragraph{Limitations.}
+\label{sec:limitations}
+MNIST is easy and the network small; task-IL accuracy is near its ceiling, which compresses differences there, and results may not transfer to natural images, longer streams, unknown task boundaries or convolutional features. The propositions hold for any softmax output layer, but the size of the effects will vary. Seeds vary initialisation and batch order on fixed splits, so the intervals do not cover variation over datasets, digit pairings or task orders beyond the one shuffled order tested, and tuning used one seed. EWC used one penalty per task \citep{huszar2018note}; online EWC might behave differently in domain-IL. Replay used a class-balanced buffer filled at the end of each task, which is easier than filling one from an unlabelled stream \citep{vitter1985random}. Several grid choices fell on an edge, so better strengths may exist for domain-IL EWC and SI; the class-IL conclusion is unaffected because those curves are flat. H3's rule counts reorderings of tied methods. The exploratory analyses carry no confirmatory weight.
+
+% ======================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+A preregistered, seed-paired replication on Split-MNIST confirms that the scenario decides the comparison between regularisation and replay. With the task given, EWC, SI and replay are within a point of each other. Without it, EWC and SI fall to naive accuracy, sending every test image to the last task's classes within a few dozen updates of each new task, and replay with ten stored examples per class leads by \VHOneTenDiff{} points. Two propositions from the softmax gradient explain why a parameter penalty cannot supply what replay supplies, and the dynamics show that restoring the old classes' biases is not enough to bring them back. Along the way we found that tuning with future tasks mattered little on this benchmark, that the strongest domain-IL penalty prevented learning rather than forgetting, and that five-seed bootstrap intervals are measurably too narrow. The same protocol can be applied unchanged to harder streams.
+
+\subsubsection*{Broader impact statement}
+The study uses a public dataset of handwritten digits and trains small models on a laptop CPU in about half an hour. Its main risk is over-generalisation from MNIST to systems where forgetting matters for safety; we state for each conclusion the setting in which it was measured. The practical recommendation, to keep a memory of past examples, has a privacy cost: where data must be deleted, replay may be unlawful or unethical, and the finding that parameter penalties do not protect old classes then becomes a warning rather than a design choice.
+
+\subsubsection*{Reproducibility statement}
+The code, the frozen preregistration and its hash, the configuration, all \VNRuns{} per-run files with their full accuracy matrices, and the scripts that generate every number, table and figure in this paper are provided as supplementary material\ifdefined\PREPRINT{} and at \url{https://github.com/dspraneeth07/penalties-forgetting-split-mnist}\fi. The data files are verified by MD5; the SHA-256 of the training-image file is \hash{\VTrainSha}. Reruns on the same machine reproduce the accuracy matrices exactly; across machines small floating-point differences are expected. Appendix~\ref{app:checklist} answers a reproducibility checklist.
+
+\ifdefined\PREPRINT
+\subsubsection*{Acknowledgments}
+This research received no external funding. The author declares no competing interests.
+\fi
+
+\subsubsection*{Use of AI tools}
+The author wrote the experiment code, designed the study, wrote the preregistration and made all analysis decisions. AI-based assistants were used to edit the manuscript and to help write the scripts that turn the saved results into the paper's tables and figures. The author checked all results against the raw run files and takes full responsibility for the content. Every reported number was produced by code executed on physical hardware.
+
+\bibliography{../references}
+\bibliographystyle{tmlr}
+
+% ======================================================================
+\appendix
+\section{Proofs}
+\label{app:proofs}
+
+\textbf{Proposition~\ref{prop:starve}.} For softmax cross-entropy, $\partial(-\log p_y)/\partial z_c=p_c-\mathbb{1}[y=c]$. For $c\in\mathcal{O}_t$ the indicator is zero for every example in $\mathcal{D}_t$, so $\partial\mathcal{L}_t/\partial z_c=\mathbb{E}[p_c]$. The bias and weight gradients follow from $\partial z_c/\partial b_c=1$ and $\partial z_c/\partial w_c=h(x)$. Since $p_c(x)>0$ for finite logits, the expectation is strictly positive, and so is every minibatch estimate, which averages positive terms. For SGD the update is therefore negative. For Adam the update has the sign of the bias-corrected first moment; the optimiser state is reset at the start of each task, so that moment is a weighted average of positive minibatch gradients, and the update is negative as well. \qed
+
+\textbf{Proposition~\ref{prop:penalty}.} The stationarity condition in $b_c$ is $\mathbb{E}[p_c]+\kappa_c(b_c-b_c^*)=0$, by Proposition~\ref{prop:starve}. With $\kappa_c=0$ the derivative is strictly positive everywhere, so no stationary point exists. For replay, the buffer term of the derivative is $\mathbb{E}_{\mathcal{B}}[p_c-\mathbb{1}[y=c]]=\mathbb{E}_{\mathcal{B}}[p_c]-\pi_c$. Adding the two weighted terms gives the stated gradient, which is negative exactly when $\pi_c-\mathbb{E}_{\mathcal{B}}[p_c]>\mathbb{E}_{\mathcal{D}_t}[p_c]/(t-1)$. \qed
+
+\section{Methods in detail}
+\label{app:methods}
+
+Table~\ref{tab:notation} collects the notation, Table~\ref{tab:families} the method families as implemented, and Table~\ref{tab:design} the study design. Figure~\ref{fig:arch} shows the network and one training step; Algorithms~\ref{alg:train}, \ref{alg:fisher} and~\ref{alg:si} give the training loop, the Fisher estimate and the SI update.
+
+\input{../tables/notation.tex}
+\input{../tables/families.tex}
+\input{../tables/design.tex}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{../figures/architecture.pdf}
+\caption{(a) One multilayer perceptron computes shared features $h(x)$; the three scenarios differ only in which outputs are read and which targets are used. (b) One optimiser step on task $t$: replay adds a buffer batch to the loss, while EWC and SI add their penalty gradients to the task-loss gradient. At the end of each task EWC computes a Fisher anchor, SI updates its importance, and replay stores $m$ examples per class.}
+\label{fig:arch}
+\end{figure}
+
+\begin{algorithm}[h]
+\caption{Training on a task stream (all methods)}
+\label{alg:train}
+\begin{algorithmic}[1]
+\REQUIRE tasks $\mathcal{D}_1,\dots,\mathcal{D}_T$; scenario; method; seed $s$
+\ENSURE accuracy matrix $R$
+\STATE initialise $\theta$ with seed $s$; set the minibatch generator to seed $s$
+\FOR{$t=1$ \TO $T$}
+\STATE add the classes of task $t$ to the active set; reset the Adam state
+\FOR{each of 5 epochs, each minibatch $B\subset\mathcal{D}_t$ (seed-$s$ order)}
+\STATE $\ell\leftarrow\mathcal{L}(B)$ with the scenario head
+\IF{method is replay and the buffer is not empty}
+\STATE draw $B'$ from the buffer; $\ell\leftarrow\frac{1}{t}\ell+(1-\frac{1}{t})\mathcal{L}(B')$
+\ENDIF
+\STATE $g\leftarrow\nabla_\theta\ell$; add the penalty gradient (EWC or SI)
+\STATE Adam step with $g$; for SI accumulate $\omega\leftarrow\omega-g_{\text{task}}\odot\delta\theta$
+\ENDFOR
+\STATE EWC: store $(F_t,\theta)$; SI: update $\Omega$; replay: store $m$ examples per class of task $t$
+\STATE evaluate $R_{t,j}$ on the test set of every task $j$
+\ENDFOR
+\RETURN $R$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[h]
+\caption{Expected diagonal Fisher for EWC}
+\label{alg:fisher}
+\begin{algorithmic}[1]
+\REQUIRE model $\theta$; task data $\mathcal{D}_t$; active classes; $n=1000$
+\ENSURE diagonal $F_t$
+\STATE draw $n$ examples $x_1,\dots,x_n$ from $\mathcal{D}_t$
+\FOR{$i=1$ \TO $n$ (vectorised with per-sample gradients)}
+\STATE sample $\hat y_i\sim p_\theta(\cdot\mid x_i)$ over the scenario's active outputs
+\STATE $g_i\leftarrow\nabla_\theta\big(-\log p_\theta(\hat y_i\mid x_i)\big)$
+\ENDFOR
+\RETURN $F_t=\frac{1}{n}\sum_i g_i\odot g_i$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[h]
+\caption{Synaptic intelligence importance update at the end of task $t$}
+\label{alg:si}
+\begin{algorithmic}[1]
+\REQUIRE path integral $\omega$ over task $t$; parameters $\theta_{\text{start}}$, $\theta_{\text{end}}$; damping $\xi$
+\ENSURE updated $\Omega$, anchor $\theta^*$
+\STATE $\Delta\leftarrow\theta_{\text{end}}-\theta_{\text{start}}$
+\STATE $\Omega\leftarrow\Omega+\omega\oslash(\Delta\odot\Delta+\xi)$
+\STATE $\theta^*\leftarrow\theta_{\text{end}}$; reset $\omega\leftarrow 0$
+\RETURN $\Omega$, $\theta^*$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Statistical methods}
+\label{app:stats}
+\textbf{Intervals.} For paired differences $d_1,\dots,d_n$ over seeds, with mean $\bar d$ and standard deviation $s_d$, the Student interval is $\bar d\pm t_{0.975,n-1}s_d/\sqrt n$. The percentile bootstrap draws $B=10{,}000$ resamples of size $n$ with replacement and reports the 2.5th and 97.5th percentiles of their means \citep{efron1979bootstrap}. With $n=5$ there are only $\binom{9}{5}=126$ distinct resamples and no resample mean can leave $[\min_i d_i,\max_i d_i]$, which is why the bootstrap interval is narrower than the $t$ interval.
+
+\textbf{$p$-values and multiplicity.} The $t$ $p$-value is that of the one-sample $t$ test of $\bar d=0$; the bootstrap $p$-value is twice the smaller share of resample means at or below and at or above zero. Holm's procedure \citep{holm1979simple} sorts the three $p$-values, multiplies the $i$-th by $4-i$, and enforces monotonicity (Table~\ref{tab:holm}).
+
+\textbf{Rankings.} For each seed the four methods are ranked by final accuracy in task-IL and in class-IL, and Kendall's $\tau$ between the two rankings is computed; $\tau<1$ means they differ.
+
+\textbf{Minimum detectable difference.} For a paired $t$ test with $n$ seeds, two-sided $\alpha=0.05$ and power 0.8, it is approximately $(t_{0.975,n-1}+t_{0.8,n-1})s_d/\sqrt n$, with $s_d$ estimated from twenty seeds.
+
+\textbf{Coverage.} For each configuration, 3{,}000 subsets of five of the twenty seeds are drawn without replacement; on each, both 95\% intervals are computed (the bootstrap with 2{,}000 resamples), and coverage is the share of subsets whose interval contains the twenty-seed mean. This is coverage of the twenty-seed mean, a proxy for the population mean.
+
+\section{Deviations from the original plan}
+\label{app:dev}
+Decided before freezing: (D1) wider $\lambda$ and $c$ grids containing the original ones, because the useful scale of $\lambda$ depends on how the Fisher is normalised; (D2) a three-way verdict with two intervals in place of ``refuted if the interval includes zero'' (under the original rule H1 is \VHOneLedger); (D3) a class-balanced random buffer filled at the end of each task in place of a reservoir buffer, because tasks arrive as fixed sets; (D4) an own implementation rather than a library, so that all methods share one training loop; (D5) fifteen robustness seeds beyond the five preregistered ones; (D6) H3 added to make RQ1 testable. After freezing: the first session attempt crashed at its first tuning step because run file names omitted the learning rate and two runs wrote to one file. The names were fixed and a regression test added; the protocol, configuration and hash did not change, and the crashed attempt is kept with the supplementary material. The plasticity measure and the analyses of Section~\ref{sec:posthoc} were added after the confirmatory analysis and are labelled as exploratory.
+
+\section{Reproducibility checklist}
+\label{app:checklist}
+Table~\ref{tab:checklist} answers the items of the checklist of \citet{pineau2021improving}. The configuration listing in Appendix~\ref{app:config} was hashed together with the frozen preregistration text (SHA-256 \hash{\VPreregHash}).
+
+\input{../tables/checklist.tex}
+
+\section{Additional results}
+\label{app:extra}
+Table~\ref{tab:holm} gives the Holm-adjusted replay-versus-EWC comparison per scenario, Table~\ref{tab:tuning} the chosen hyperparameters and Figure~\ref{fig:tuning} the validation curves, Table~\ref{tab:abl} and Figure~\ref{fig:abl} the ablations, Table~\ref{tab:robust} and Table~\ref{tab:robusthyp} the twenty-seed results, Figure~\ref{fig:curves} the accuracy curves, and Figure~\ref{fig:matrices} the class-IL accuracy matrices. Table~\ref{tab:plasticity} gives plasticity and backward transfer, Table~\ref{tab:pertask} final accuracy per task, Table~\ref{tab:compute} run times and memory, and Table~\ref{tab:perseed} every seed of the preregistered grid. Table~\ref{tab:mechanism}, Figure~\ref{fig:outlayer}, Table~\ref{tab:coverage}, Figure~\ref{fig:coverage} and Table~\ref{tab:precision} support Section~\ref{sec:posthoc}. Table~\ref{tab:tuningfull} lists every tuning value and Figure~\ref{fig:allmat} every mean accuracy matrix.
+
+\input{../tables/holm.tex}
+\input{../tables/tuning.tex}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{../figures/tuning-curves.png}
+\caption{Validation accuracy against EWC's $\lambda$ (top) and SI's $c$ (bottom) under protocol A (all five tasks, solid) and protocol B (first two tasks, dashed). Vertical lines mark the chosen values. Protocol B is scored on two tasks, so its level is not comparable with protocol A's.}
+\label{fig:tuning}
+\end{figure}
+
+\input{../tables/ablations.tex}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\textwidth]{../figures/ablations.png}
+\caption{Ablations: paired change in final average accuracy against the main protocol (points, 95\% $t$ interval over five seeds).}
+\label{fig:abl}
+\end{figure}
+
+\input{../tables/robust.tex}
+\input{../tables/robusthyp.tex}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{../figures/accuracy-curves.png}
+\caption{Average test accuracy over the tasks seen so far, after each task (mean over five seeds). The dashed line is joint training's final accuracy. In class-IL the curves of naive fine-tuning, EWC and SI coincide.}
+\label{fig:curves}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{../figures/class-il-matrices.png}
+\caption{Class-IL accuracy matrices $R_{i,j}$ (test accuracy on task $j$ after task $i$, mean over seeds) for naive fine-tuning, EWC, SI and replay with ten examples per class.}
+\label{fig:matrices}
+\end{figure}
+
+\input{../tables/mechanism.tex}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{../figures/posthoc-output-layer.png}
+\caption{Exploratory. Class-IL output-layer biases (left) and weight norms (right) per class after task 5, mean over seeds 0--4. The last task's classes (shaded) have slightly higher biases under every method, including replay, and smaller weight norms.}
+\label{fig:outlayer}
+\end{figure}
+
+\input{../tables/coverage.tex}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\textwidth]{../figures/posthoc-coverage.png}
+\caption{Exploratory. Coverage of the twenty-seed mean by 95\% intervals computed from five seeds, per configuration: $t$ interval (horizontal) against percentile bootstrap (vertical). Dashed lines mark 95\%.}
+\label{fig:coverage}
+\end{figure}
+
+\input{../tables/precision.tex}
+\input{../tables/plasticity.tex}
+\input{../tables/pertask.tex}
+\input{../tables/compute.tex}
+\input{../tables/perseed.tex}
+\input{../tables/tuningfull.tex}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{../figures/appendix-all-matrices.png}
+\caption{Accuracy matrices $R_{i,j}$ (rows: after task $i$; columns: task $j$; mean over seeds 0--4) for every continual method in every scenario.}
+\label{fig:allmat}
+\end{figure}
+
+\FloatBarrier
+\section{Data, environment and implementation}
+\label{app:impl}
+Table~\ref{tab:dataaudit} gives the class counts of the official MNIST files, Table~\ref{tab:tasks} the sizes of each task's training, validation and test sets, and Table~\ref{tab:environment} the software and hardware of the session. The listing quotes, verbatim, the function that implements the three scenario heads and the lines that add the EWC and SI penalty gradients, the two places where implementations of this comparison most often differ from their descriptions. Long lines are wrapped, with continuations marked by ``>''.
+
+\input{../tables/dataaudit.tex}
+\input{../tables/tasks.tex}
+\input{../tables/environment.tex}
+
+\input{../appendix_code.tex}
+
+\section{Preregistered configuration}
+\label{app:config}
+Lines longer than 56 characters are wrapped, with continuations marked by ``>''; the file itself is unwrapped.
+\input{../appendix_config.tex}
+
+\end{document}

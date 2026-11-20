@@ -1,0 +1,54 @@
+tuning, protocol A (full stream, validation)
+  2/2 runs done
+  10/10 runs done
+  7/7 runs done
+  2/2 runs done
+  10/10 runs done
+  7/7 runs done
+  2/2 runs done
+  10/10 runs done
+  7/7 runs done
+tuning, protocol B (first two tasks, validation)
+  2/2 runs done
+  10/10 runs done
+  7/7 runs done
+  2/2 runs done
+  10/10 runs done
+  7/7 runs done
+  2/2 runs done
+  10/10 runs done
+  7/7 runs done
+main grid
+  25/120 runs done
+  50/120 runs done
+  75/120 runs done
+  100/120 runs done
+  120/120 runs done
+ablation: hyperparameters from protocol B
+  25/30 runs done
+  30/30 runs done
+ablation: shuffled task order
+  25/60 runs done
+  50/60 runs done
+  60/60 runs done
+ablation: one epoch per task
+  25/60 runs done
+  50/60 runs done
+  60/60 runs done
+robustness: additional seeds
+  25/360 runs done
+  50/360 runs done
+  75/360 runs done
+  100/360 runs done
+  125/360 runs done
+  150/360 runs done
+  175/360 runs done
+  200/360 runs done
+  225/360 runs done
+  250/360 runs done
+  275/360 runs done
+  300/360 runs done
+  325/360 runs done
+  350/360 runs done
+  360/360 runs done
+session finished in 1780 s

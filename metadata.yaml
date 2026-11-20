@@ -1,0 +1,6 @@
+id: ADV-001
+title: "Parameter Penalties Do Not Protect Old Classes: A Preregistered, Seed-Paired Replication of Catastrophic Forgetting on Split-MNIST"
+author: Dhadi Sai Praneeth Reddy
+preregistration:
+  sha256: f0d913e5f866151d8b3996aab8f1c15c08b0db21f535fa55068a67ac35e48413
+  frozen_at: '2026-11-17'

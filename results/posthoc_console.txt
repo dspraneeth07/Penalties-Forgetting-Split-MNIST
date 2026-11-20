@@ -1,0 +1,5 @@
+{
+ "reproduced_exactly": true,
+ "coverage_boot": 0.8624305555555556,
+ "coverage_t": 0.9563055555555556
+}

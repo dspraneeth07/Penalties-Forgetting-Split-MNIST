@@ -1,0 +1,20 @@
+{
+  "started_utc": "2026-11-17T16:11:03Z",
+  "config": "config.yaml",
+  "config_sha256": "f7c6915bfcb6979d883f8e09d29513e8b5b64ea41bd80016459ea41a2b625f9a",
+  "preregistration_sha256": "f0d913e5f866151d8b3996aab8f1c15c08b0db21f535fa55068a67ac35e48413",
+  "environment": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 198 Stepping 2, GenuineIntel",
+    "cpu_count": 24,
+    "torch": "2.14.0+cu130",
+    "numpy": "2.5.1",
+    "scipy": "1.18.0",
+    "cuda_visible": "",
+    "torch_threads_per_run": 4,
+    "workers": 4
+  },
+  "finished_utc": "2026-11-17T16:40:44Z",
+  "elapsed_s": 1780.0418921999953
+}

@@ -1,0 +1,112 @@
+{
+  "train_shape": [
+    60000,
+    784
+  ],
+  "test_shape": [
+    10000,
+    784
+  ],
+  "train_class_counts": {
+    "0": 5923,
+    "1": 6742,
+    "2": 5958,
+    "3": 6131,
+    "4": 5842,
+    "5": 5421,
+    "6": 5918,
+    "7": 6265,
+    "8": 5851,
+    "9": 5949
+  },
+  "test_class_counts": {
+    "0": 980,
+    "1": 1135,
+    "2": 1032,
+    "3": 1010,
+    "4": 982,
+    "5": 892,
+    "6": 958,
+    "7": 1028,
+    "8": 974,
+    "9": 1009
+  },
+  "pixel_min": 0,
+  "pixel_max": 255,
+  "duplicate_train_images": 0,
+  "tasks": [
+    {
+      "task": 1,
+      "classes": [
+        0,
+        1
+      ],
+      "train": 11399,
+      "val": 1266,
+      "test": 2115
+    },
+    {
+      "task": 2,
+      "classes": [
+        2,
+        3
+      ],
+      "train": 10880,
+      "val": 1209,
+      "test": 2042
+    },
+    {
+      "task": 3,
+      "classes": [
+        4,
+        5
+      ],
+      "train": 10137,
+      "val": 1126,
+      "test": 1874
+    },
+    {
+      "task": 4,
+      "classes": [
+        6,
+        7
+      ],
+      "train": 10965,
+      "val": 1218,
+      "test": 1986
+    },
+    {
+      "task": 5,
+      "classes": [
+        8,
+        9
+      ],
+      "train": 10620,
+      "val": 1180,
+      "test": 1983
+    }
+  ],
+  "test_images_identical_to_a_train_image": 0,
+  "files": {
+    "train_images": {
+      "name": "train-images-idx3-ubyte.gz",
+      "md5": "f68b3c2dcbeaaa9fbdd348bbdeb94873",
+      "sha256": "440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609"
+    },
+    "train_labels": {
+      "name": "train-labels-idx1-ubyte.gz",
+      "md5": "d53e105ee54ea40749a09fcbcd1e9432",
+      "sha256": "3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c"
+    },
+    "test_images": {
+      "name": "t10k-images-idx3-ubyte.gz",
+      "md5": "9fb629c4189551a2d022fa330f9573f3",
+      "sha256": "8d422c7b0a1c1c79245a5bcf07fe86e33eeafee792b84584aec276f5a2dbc4e6"
+    },
+    "test_labels": {
+      "name": "t10k-labels-idx1-ubyte.gz",
+      "md5": "ec29112dd5afa0611ce80d1b7f02629c",
+      "sha256": "f7ae60f92e00ec6debd23a6088c31dbd2371eca3ffa0defaefb259924204aec6"
+    }
+  }
+}
